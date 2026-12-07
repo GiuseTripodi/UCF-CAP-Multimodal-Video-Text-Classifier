@@ -1,44 +1,83 @@
-# Frozen in Time - Multimodal Video Anomaly Detection
+# When do captions add information beyond video? Multimodal crime-event classification on UCF-CAP
 
-This project performs **multimodal video anomaly detection** using a pretrained video foundation model (TimeSformer or ViViT) and a pretrained text encoder (DistilBERT). The pipeline fine-tunes a small subset of the video backbone while keeping the text encoder frozen, then fuses video + caption embeddings for classification.
+Code for a study of **video + caption fusion** for 12-class crime-event classification on
+UCF-CAP (captioned clips of UCF-Crime). The central question is
+whether captions help a video classifier, and how much depends on **where the captions come from**:
 
-## What It Does
+- **predefined (human) captions** written by annotators, and
+- **generated captions** produced by a vision–language model (Qwen2.5-VL), i.e. what a deployed system
+  could obtain without a human in the loop.
 
-- **Inputs**: video clips (as frame folders) + text captions
-- **Backbones**: pretrained TimeSformer or ViViT (HuggingFace), DistilBERT
-- **Fusion**: concat/add/cross-attention over video + text embeddings
-- **Output**: anomaly class logits (multiclass)
+## Main results
 
-## Data Format
+5-fold cross-validation grouped by source video; macro-F1, mean ± std over folds. Fusion uses frozen
+CLIP ViT-L/14 video features and DistilBERT caption embeddings with an additive fusion head.
 
-The loader expects a CSV (or pickle) with these columns:
+| Model | Macro-F1 |
+|---|---|
+| Video only (CLIP ViT-L/14) | 0.421 ± 0.041 |
+| Zero-shot Qwen2.5-VL-7B | 0.303 ± 0.036 |
+| Text only, generated captions | 0.345 ± 0.064 |
+| Video + generated captions | 0.437 ± 0.049 |
+| Text only, predefined captions | 0.596 ± 0.064 |
+| Video + predefined captions | 0.625 ± 0.061 |
 
-- `videoID`: unique id
-- `caption`: text description
-- `video_path`: path to a directory of frames (`*.jpg`)
-- `label`: class label (string)
+- Predefined captions add ~0.20 macro-F1 for every video encoder; generated captions add little and
+  nothing significant once the video features are strong (CLIP, SigLIP).
+- About 80% of the predefined-caption gain survives masking every word that names a crime category.
+- Uncertainty (conformal prediction, ensemble entropy): predefined captions halve the conformal set
+  size; generated captions barely change it.
+- Giving the caption to the VLM in its prompt (in-context fusion) is 0.14–0.19 macro-F1 worse than the
+  trained fusion; the VLM follows the caption over the frames, and its own captions make it worse.
+- Richer temporal pooling (all frames, motion statistics, a temporal transformer) and full-frame input
+  give no significant gain over 32 segment-centre frames.
 
-Example CSV row:
+All comparisons use paired bootstrap tests over source videos with Holm correction
+(`scripts/significance.py`).
+
+## Repository layout
 
 ```
-videoID,caption,video_path,label
-v_001,person running,/path/to/frames/v_001,normal
-v_002,person falling,/path/to/frames/v_002,anomaly
+data_loader/ucf_cap_cv.py         CV splits, TSN frame sampling, clip dataset
+scripts/
+  make_splits.py                  leakage-free 5-fold splits grouped by source video
+  generate_captions.py            Qwen2.5-VL captions for every clip
+  mask_captions.py                mask crime-category words (label-leakage check)
+  zero_shot_vlm.py                zero-shot VLM classifier; captions in the prompt (in-context fusion)
+  build_temporal_variants.py      all-frames / motion-statistics video features
+  aggregate_results.py            mean ± std tables over folds
+  significance.py                 paired bootstrap + McNemar tests, Holm correction
+  uncertainty.py                  conformal prediction and predictive-uncertainty analysis
+  vlm_context_analysis.py         summary of the in-context fusion ablation
+  make_paper_assets.py            all paper tables and figures
+src/
+  unimodal/train_encoder.py       stage 1: fine-tune a video (TimeSformer) or text (DistilBERT, ...) encoder
+  unimodal/extract_frozen.py      stage 1: frozen video features (CLIP, SigLIP, VideoMAE)
+  unimodal/extract_frame_embeddings.py   per-frame CLIP embeddings (GPU or sharded CPU)
+  unimodal/train_temporal.py      temporal transformer on frozen frame embeddings
+  fusion/train_fusion.py          stage 2: video-only / text-only / concat / add / gated heads
+  crossmodal/                     exploratory, not in the paper: predicting or generating
+                                  (diffusion) caption embeddings from video
+  utils/metrics.py                accuracy, macro-F1, ROC-AUC, PR-AUC
+bash_scripts/                     SLURM jobs (numbered by stage) and run_*.sh pipelines
 ```
 
-The project expects the UCF-CAP split files under:
+## Pipeline
 
-```
-<save_dir>/UcfCap/train_dataset.csv
-<save_dir>/UcfCap/val_dataset.csv
-<save_dir>/UcfCap/test_dataset.csv
-```
+Two stages, run per CV fold:
 
-`<save_dir>` defaults to `data/` when using the provided scripts.
+1. **Encoders.** Each modality is encoded on its own: video by a fine-tuned TimeSformer or a frozen
+   image–text model (CLIP ViT-L/14, mean ⊕ max over 32 segment-centre frames); captions by a text
+   encoder fine-tuned on the caption type it is tested on. Every clip's embedding is saved.
+2. **Fusion.** Small heads are trained on the frozen embeddings (3 seeds per fold, best epoch on
+   validation macro-F1), under three caption settings: predefined, generated, and trained on
+   predefined but tested on generated.
+
+Splits pool every clip on disk and use `StratifiedGroupKFold` by source video, so clips cut from the
+same UCF-Crime video never appear in both training and test (the official UCF-CAP splits share source
+videos between train and test).
 
 ## Setup
-
-Create a virtual environment and install dependencies:
 
 ```bash
 python -m venv .venv
@@ -46,51 +85,49 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Train
+Data (not included) goes under `data/UcfCap/`: the UCF-CAP caption files in `captions/`
+(`sents_*_lc_nopunc.txt`, `youtube_mapping.txt`) and one folder of frames per clip in
+`YouTubeClips/<clip>/` (extract with `bash bash_scripts/01_extract_frames.sh`). Models are loaded from
+Hugging Face; on offline compute nodes pass local paths (`--model_name`, `--model_path`, `MODELS=`).
+
+## Running
+
+The experiments were run on a SLURM cluster; each `bash_scripts/run_*.sh` submits one group of jobs with
+dependencies (`VENV_PATH=/path/to/venv`, `MODELS=/dir/with/weights`):
+
+| Script | What it runs |
+|---|---|
+| `run_all.sh` | splits → generated captions → TimeSformer and DistilBERT encoders → fusion |
+| `run_improvements.sh` | frozen CLIP / SigLIP / VideoMAE features, captioner prompt and size ablations |
+| `run_paper_extras.sh` | fusion runs with per-clip predictions, text-encoder ablation |
+| `run_caption_masking.sh` | label-leakage check with masked captions |
+| `run_temporal.sh` | all-frames, motion and temporal-transformer video variants |
+| `run_caption_prediction.sh`, `run_diffusion_caption.sh` | exploratory cross-modal experiments |
+
+Single steps run locally as well, e.g. for one fold:
 
 ```bash
-python src/multi_vit/train_multi_vit.py \
-  --config /Users/user/PycharmProjects/frozen-in-time/configs/ucf-cap.json \
-  --save_dir /Users/user/PycharmProjects/frozen-in-time/data \
-  --name my_run
+python scripts/make_splits.py --save_dir data
+python scripts/generate_captions.py --save_dir data --model_name Qwen/Qwen2.5-VL-7B-Instruct
+python src/unimodal/extract_frozen.py --backbone clip --model_path openai/clip-vit-large-patch14 \
+    --name video_clip_l14 --num_frames 32
+python src/unimodal/train_encoder.py --modality text --name text_distilbert_generated --fold 0 \
+    --train_caption generated_caption \
+    --generated_captions data/UcfCap/splits/generated_captions_Qwen2.5-VL-7B-Instruct.csv
+python src/fusion/train_fusion.py --fold 0 --name fusion_clip_l14 --video_run video_clip_l14 \
+    --text_run text_distilbert_human --text_run_generated text_distilbert_generated --save_uq
 ```
 
-Key config knobs (in `configs/ucf-cap.json`):
-
-- `model.video_model_name`: `facebook/timesformer-base-finetuned-k400` or `google/vivit-b-16x2-kinetics400`
-- `model.text_model_name`: `distilbert-base-uncased`
-- `model.fusion_method`: `concat`, `add`, or `cross_attention`
-- `model.freeze_video_backbone`: `true` to only fine-tune the last layers
-- `model.trainable_layers`: number of transformer layers to unfreeze
-- `data_loader.sampling_method`: `interpolate` or `uniform`
-- `trainer.num_frames`: number of frames sampled per clip
-
-## Evaluate
+Analyses, once all folds are done:
 
 ```bash
-python src/multi_vit/eval_multimodal.py \
-  --config /Users/user/PycharmProjects/frozen-in-time/configs/ucf-cap.json \
-  --save_dir /Users/user/PycharmProjects/frozen-in-time/data \
-  --checkpoint /Users/user/PycharmProjects/frozen-in-time/data/models/best_model_.pth
+python scripts/aggregate_results.py --save_dir data
+python scripts/significance.py --save_dir data
+python scripts/uncertainty.py --run fusion_clip_l14
+python scripts/zero_shot_vlm.py --name zeroshot_qwen7b \
+    --conditions video:none video:generated video:human text:generated text:human
+python scripts/vlm_context_analysis.py
+python scripts/make_paper_assets.py
 ```
 
-## Sanity Check (No Data Required)
-
-```bash
-python scripts/sanity_check.py --skip-model
-```
-
-## How It Works (High Level)
-
-1. **Frame sampling**: each video is represented by `num_frames` frames from its `video_path` folder.
-2. **Video backbone**: pretrained TimeSformer/ViViT produces a CLS embedding for the video.
-3. **Text backbone**: pretrained DistilBERT produces a CLS embedding for the caption.
-4. **Fusion**: video + text embeddings are fused (concat/add/cross-attention).
-5. **Classifier**: MLP head predicts anomaly classes.
-
-## Notes
-
-- Pretrained backbones are downloaded from HuggingFace on first run.
-- To fine-tune more of the video backbone, increase `model.trainable_layers` or set `model.freeze_video_backbone` to `false`.
-- `train_dataset.csv`, `val_dataset.csv`, and `test_dataset.csv` must be present under `<save_dir>/UcfCap/`.
-
+Results are written to `data/runs/<run>/fold<k>/`.

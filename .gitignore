@@ -1,3 +1,29 @@
-.idea/
-.DS_store
+# Data, results and the paper draft are not part of the code repository
 /data/
+/paper/
+/logs/
+
+# Python / environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Model weights and arrays
+*.pth
+*.pt
+*.safetensors
+*.npz
+.ipynb_checkpoints/
+
+# Job outputs
+slurm-*.out
+*.log
+
+# Editors / OS / tools
+.idea/
+.vscode/
+.DS_Store
+.DS_store
+.claude/
