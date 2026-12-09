@@ -24,18 +24,6 @@ CLIP ViT-L/14 video features and DistilBERT caption embeddings with an additive 
 | Text only, predefined captions | 0.596 ± 0.064 |
 | Video + predefined captions | 0.625 ± 0.061 |
 
-- Predefined captions add ~0.20 macro-F1 for every video encoder; generated captions add little and
-  nothing significant once the video features are strong (CLIP, SigLIP).
-- About 80% of the predefined-caption gain survives masking every word that names a crime category.
-- Uncertainty (conformal prediction, ensemble entropy): predefined captions halve the conformal set
-  size; generated captions barely change it.
-- Giving the caption to the VLM in its prompt (in-context fusion) is 0.14–0.19 macro-F1 worse than the
-  trained fusion; the VLM follows the caption over the frames, and its own captions make it worse.
-- Richer temporal pooling (all frames, motion statistics, a temporal transformer) and full-frame input
-  give no significant gain over 32 segment-centre frames.
-
-All comparisons use paired bootstrap tests over source videos with Holm correction
-(`scripts/significance.py`).
 
 ## Repository layout
 
