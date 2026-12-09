@@ -132,16 +132,24 @@ COMPARISONS_FULL_FRAME = [
 VLM = lambda inp, cap: (f'zeroshot_qwen7b_{inp}_{cap}', None, None)
 COMPARISONS_VLM = [
     ('VLM video $\\rightarrow$ VLM video + generated', VLM('video', 'none'), VLM('video', 'generated')),
-    ('VLM video $\\rightarrow$ VLM video + human', VLM('video', 'none'), VLM('video', 'human')),
-    ('VLM video + generated $\\rightarrow$ VLM video + human', VLM('video', 'generated'), VLM('video', 'human')),
-    ('VLM video + human $\\rightarrow$ VLM video + masked human', VLM('video', 'human'), VLM('video', 'masked_human')),
-    ('VLM human caption only $\\rightarrow$ VLM video + human', VLM('text', 'human'), VLM('video', 'human')),
+    ('VLM video $\\rightarrow$ VLM video + predefined', VLM('video', 'none'), VLM('video', 'human')),
+    ('VLM video + generated $\\rightarrow$ VLM video + predefined', VLM('video', 'generated'), VLM('video', 'human')),
+    ('VLM video + predefined $\\rightarrow$ VLM video + masked predefined', VLM('video', 'human'), VLM('video', 'masked_human')),
+    ('VLM predefined caption only $\\rightarrow$ VLM video + predefined', VLM('text', 'human'), VLM('video', 'human')),
     ('VLM generated caption only $\\rightarrow$ VLM video + generated', VLM('text', 'generated'),
      VLM('video', 'generated')),
     ('VLM video + generated $\\rightarrow$ trained fusion CLIP + generated', VLM('video', 'generated'),
      ('fusion_clip_l14', 'generated', 'add')),
-    ('VLM video + human $\\rightarrow$ trained fusion CLIP + human', VLM('video', 'human'),
+    ('VLM video + predefined $\\rightarrow$ trained fusion CLIP + predefined', VLM('video', 'human'),
      ('fusion_clip_l14', 'human', 'add')),
+]
+
+# Appendix: every CLIP video variant vs the 32-frame centre-crop baseline in one Holm family (4 x 3)
+COMPARISONS_VIDEO_VARIANTS = COMPARISONS_TEMPORAL + [
+    (f'{cond}: CLIP 32 frames $\\rightarrow$ full frame', ('fusion_clip_l14', setting, head),
+     ('fusion_clip_full', setting, head))
+    for cond, (setting, head) in (('video only', ('human', 'video')), ('+ generated', ('generated', 'add')),
+                                  ('+ predefined', ('human', 'add')))
 ]
 
 # Holm correction runs over both caption spaces (ten comparisons)
@@ -294,6 +302,7 @@ def main(args):
         ('significance_temporal', COMPARISONS_TEMPORAL, 'tab:significance_temporal', 'nine'),
         ('significance_full_frame', COMPARISONS_FULL_FRAME, 'tab:significance_full_frame', 'three'),
         ('significance_vlm', COMPARISONS_VLM, 'tab:significance_vlm', 'eight'),
+        ('significance_video_variants', COMPARISONS_VIDEO_VARIANTS, 'tab:significance_video_variants', 'twelve'),
     ]
     for i, (name, comparisons, label, what) in enumerate(families):
         if args.families and name not in args.families:

@@ -27,3 +27,6 @@ slurm-*.out
 .DS_Store
 .DS_store
 .claude/
+
+# source of the README figure (rendered to .github/assets/framework.png)
+/framework_diagram.pdf

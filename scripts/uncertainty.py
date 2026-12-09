@@ -44,11 +44,11 @@ HEADS = [('text', 'Text only'), ('concat', 'Concat.'), ('add', 'Addition'), ('ga
 # (key, row label, setting, head)
 CONDITIONS = ([('video', 'Video only', 'human', 'video')]
               + [(f'gen_{h}', f'Generated · {n}', 'generated', h) for h, n in HEADS]
-              + [(f'hum_{h}', f'Human · {n}', 'human', h) for h, n in HEADS]
-              + [(f'shift_{h}', f'Human→generated · {n}', 'human_to_gen', h) for h, n in HEADS])
+              + [(f'hum_{h}', f'Predefined · {n}', 'human', h) for h, n in HEADS]
+              + [(f'shift_{h}', f'Predefined→generated · {n}', 'human_to_gen', h) for h, n in HEADS])
 PALETTE = {'video': '#d6bea6', 'gen': '#7db4ca', 'hum': '#2c6584', 'shift': '#b9b7b0'}
 MARKER = {'video': 's', 'gen': 'o', 'hum': 'D', 'shift': 'v'}
-LEGEND = {'video': 'Video only', 'gen': '+ Generated', 'hum': '+ Human', 'shift': 'Train human, test generated'}
+LEGEND = {'video': 'Video only', 'gen': '+ Generated', 'hum': '+ Predefined', 'shift': 'Train predefined, test generated'}
 
 
 # ----------------------------------------------------------------------------- loading
@@ -243,8 +243,8 @@ def tables(conf, pred, robust, sig, alpha, n_cal, out):
                 'tab:uq_conformal', out,
                 notes=f'With about {n_cal} calibration clips per fold, the coverage of a single fold is expected '
                       f'to fall in [{lo:.3f}, {hi:.3f}] (95\\%, Vovk 2012) when calibration and test are '
-                      'exchangeable. The human$\\rightarrow$generated rows are calibrated on human captions and '
-                      'tested on generated ones, which violates this assumption.', wide=True)
+                      'exchangeable. The predefined$\\rightarrow$generated rows are calibrated on predefined captions '
+                      'and tested on generated ones, which violates this assumption.', wide=True)
 
     rows = []
     for key, name, *_ in CONDITIONS:
@@ -326,7 +326,7 @@ def figures(conf, pred, conf_clip, pred_clip, alpha, out):
     save(fig, 'fig_uq_summary', out)
 
     # Set-size distribution, main conditions (additive fusion)
-    main = [('video', 'Video only'), ('gen_add', '+ Generated'), ('hum_add', '+ Human')]
+    main = [('video', 'Video only'), ('gen_add', '+ Generated'), ('hum_add', '+ Predefined')]
     bins = [(1, '1'), (2, '2'), (3, '3'), (4, '4'), (5, '5–6'), (7, '≥7')]
     edges = [1, 2, 3, 4, 5, 7, 99]
     cmap = plt.get_cmap('Blues')

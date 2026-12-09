@@ -8,6 +8,8 @@ whether captions help a video classifier, and how much depends on **where the ca
 - **generated captions** produced by a vision–language model (Qwen2.5-VL), i.e. what a deployed system
   could obtain without a human in the loop.
 
+<p align="center"><img src=".github/assets/framework.png" alt="Framework overview" width="900"></p>
+
 ## Main results
 
 5-fold cross-validation grouped by source video; macro-F1, mean ± std over folds. Fusion uses frozen

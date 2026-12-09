@@ -21,8 +21,8 @@ from sklearn.metrics import f1_score
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from scripts.make_paper_assets import write_table
 
-CAPTIONS = [('none', 'No caption'), ('generated', 'Generated'), ('human', 'Human'),
-            ('masked_human', 'Human, class words masked')]
+CAPTIONS = [('none', 'No caption'), ('generated', 'Generated'), ('human', 'Predefined'),
+            ('masked_human', 'Predefined, class words masked')]
 
 
 def predictions(runs, run):
